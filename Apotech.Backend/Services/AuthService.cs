@@ -34,7 +34,11 @@ public class AuthService : IAuthService
     private string GenerateJwtToken(User user, List<string> roles)
     {
         var tokenHandler = new JwtSecurityTokenHandler();
-        var secret = _config["Jwt:Key"] ?? "your_super_secret_key_which_is_at_least_32_bytes_long";
+        var secret = _config["Jwt:Key"]
+            ?? _config["JWT_SECRET"]
+            ?? Environment.GetEnvironmentVariable("JWT_SECRET")
+            ?? Environment.GetEnvironmentVariable("JWT_KEY")
+            ?? "your_super_secret_key_which_is_at_least_32_bytes_long";
         var key = Encoding.UTF8.GetBytes(secret);
         
         var claims = new List<Claim>
