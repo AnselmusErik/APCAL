@@ -2,6 +2,7 @@ using System.Text;
 using Apotech.Backend.Models;
 using Apotech.Backend.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
@@ -10,12 +11,28 @@ AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Resolve sensitive configurations from Environment Variables with fallback to appsettings / dev defaults
+var connectionString = Environment.GetEnvironmentVariable("CONNECTION_STRING")
+    ?? Environment.GetEnvironmentVariable("DATABASE_URL")
+    ?? builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? "Host=localhost;Database=apotek_sample;Username=postgres;Password=Anse1@vry1y";
+
+var jwtKey = Environment.GetEnvironmentVariable("JWT_SECRET")
+    ?? Environment.GetEnvironmentVariable("JWT_KEY")
+    ?? builder.Configuration["Jwt:Key"]
+    ?? "your_super_secret_key_which_is_at_least_32_bytes_long";
+
+// Sync resolved values back to builder.Configuration for consistency across all services
+builder.Configuration["ConnectionStrings:DefaultConnection"] = connectionString;
+builder.Configuration["Jwt:Key"] = jwtKey;
+
+// Register Health Checks with PostgreSQL connectivity probe
+builder.Services.AddHealthChecks()
+    .AddNpgSql(connectionString, name: "postgresql", tags: new[] { "db", "ready" });
+
 // Add DbContext — register custom PostgreSQL enums at DataSource level
 // Required by Npgsql: custom enum types must be mapped on the connection/data source,
 // not just in OnModelCreating, otherwise SaveChangesAsync throws on enum serialization.
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? "Host=localhost;Database=apotek_sample;Username=virgiseptian";
-
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
 dataSourceBuilder.MapEnum<UnitType>("UnitType");
 dataSourceBuilder.MapEnum<InspectionGeneralLevel>("InspectionGeneralLevel");
@@ -37,7 +54,6 @@ builder.Services.AddCors(options =>
 });
 
 // Add Authentication
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "your_super_secret_key_which_is_at_least_32_bytes_long";
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -145,6 +161,30 @@ app.UseCors("AllowNextJs");
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Public Health Check endpoint verifying PostgreSQL connectivity
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    ResponseWriter = async (context, report) =>
+    {
+        context.Response.ContentType = "application/json";
+        var response = new
+        {
+            status = report.Status.ToString(),
+            timestamp = DateTime.UtcNow,
+            durationMs = report.TotalDuration.TotalMilliseconds,
+            checks = report.Entries.Select(e => new
+            {
+                name = e.Key,
+                status = e.Value.Status.ToString(),
+                description = e.Value.Description,
+                durationMs = e.Value.Duration.TotalMilliseconds,
+                error = e.Value.Exception?.Message
+            })
+        };
+        await context.Response.WriteAsJsonAsync(response);
+    }
+}).AllowAnonymous();
 
 app.MapControllers();
 

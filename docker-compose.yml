@@ -1,0 +1,74 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: apcal-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: apotek_sample
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d apotek_sample"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - apcal-network
+
+  backend:
+    build:
+      context: ./Apotech.Backend
+      dockerfile: Dockerfile
+    container_name: apcal-backend
+    restart: unless-stopped
+    environment:
+      CONNECTION_STRING: Host=db;Port=5432;Database=apotek_sample;Username=postgres;Password=postgres_password;
+      JWT_SECRET: your_super_secret_key_which_is_at_least_32_bytes_long
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - apcal-network
+
+  frontend:
+    build:
+      context: ./apotech-max
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8080/api
+    container_name: apcal-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      NEXT_PUBLIC_API_URL: http://localhost:8080/api
+      NEXT_PUBLIC_API_BASE_URL: http://backend:8080/api
+    depends_on:
+      backend:
+        condition: service_started
+    networks:
+      - apcal-network
+
+networks:
+  apcal-network:
+    driver: bridge
+
+volumes:
+  pgdata:
+    driver: local

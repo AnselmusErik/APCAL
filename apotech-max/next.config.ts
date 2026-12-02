@@ -1,19 +1,23 @@
 import type { NextConfig } from "next";
 
+const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:5075/api';
+const backendBase = rawApiUrl.replace(/\/api\/?$/, '');
+
 const nextConfig: NextConfig = {
+  output: 'standalone',
   async rewrites() {
     return [
       {
         source: '/api/ansi/:path*',
-        destination: 'http://localhost:5075/api/ansi/:path*' // Proxy to .NET Backend
+        destination: `${backendBase}/api/ansi/:path*`
       },
       {
         source: '/api/verification/:path*',
-        destination: 'http://localhost:5075/api/verification/:path*' // Proxy to .NET Backend
+        destination: `${backendBase}/api/verification/:path*`
       },
       {
         source: '/api/users/:path*',
-        destination: 'http://localhost:5075/api/users/:path*' // Proxy to .NET Backend
+        destination: `${backendBase}/api/users/:path*`
       }
     ];
   }
