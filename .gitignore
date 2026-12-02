@@ -1,0 +1,39 @@
+# ==========================================
+# Terraform & Infrastructure as Code
+# ==========================================
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# ==========================================
+# Environment Variables & Secrets
+# ==========================================
+.env
+.env.local
+.env.*.local
+.env.production
+
+# ==========================================
+# Cloud Credentials & Keys (GCP / Auth)
+# ==========================================
+*-key.json
+*service-account*.json
+credentials.json
+*.pem
+*.key
+
+# ==========================================
+# OS & Editor Artifacts
+# ==========================================
+.DS_Store
+Thumbs.db
